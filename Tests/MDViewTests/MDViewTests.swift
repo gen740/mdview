@@ -37,15 +37,29 @@ extension MDViewTests {
         _ = NSApplication.shared
         let url = FileManager.default.temporaryDirectory
             .appendingPathComponent("mdview-test-\(UUID().uuidString).md")
-        try "# Heading\n\nSelect **this text** here.\n".write(to: url, atomically: true, encoding: .utf8)
+        try "# Heading\n\nSelect **this text** here.\n\n- [x] Done\n- Normal item\n".write(to: url, atomically: true, encoding: .utf8)
         defer { try? FileManager.default.removeItem(at: url) }
         let doc = try Document(url: url)
         defer { doc.close() }
+        XCTAssertEqual(doc.window?.standardWindowButton(.closeButton)?.isHidden, false)
+        XCTAssertEqual(doc.window?.standardWindowButton(.miniaturizeButton)?.isHidden, false)
+        XCTAssertEqual(doc.window?.standardWindowButton(.zoomButton)?.isHidden, false)
+        XCTAssertEqual(doc.window?.titleVisibility, .hidden)
         let web = doc.web
         for _ in 0..<60 {
             if (try? await web.evaluateJavaScript("typeof selectionAnchor")) as? String == "function" { break }
             try await Task.sleep(nanoseconds: 50_000_000)
         }
+        let markers = try await web.evaluateJavaScript(
+            "Array.from(document.querySelectorAll('li'), li => getComputedStyle(li).listStyleType)"
+        )
+        XCTAssertEqual(markers as? [String], ["none", "disc"])
+        let checkboxDisabled = try await web.evaluateJavaScript("document.querySelector('input[type=checkbox]').disabled")
+        XCTAssertEqual(checkboxDisabled as? Bool, true)
+        let checkboxStyle = try await web.evaluateJavaScript(
+            "getComputedStyle(document.querySelector('input[type=checkbox]')).appearance"
+        )
+        XCTAssertEqual(checkboxStyle as? String, "none")
         _ = try await web.evaluateJavaScript("""
           (() => {
             const range = document.createRange();

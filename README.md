@@ -2,7 +2,24 @@
 
 A small, read-only macOS viewer for local Markdown files. Run `mdview report.md`; the open window follows saves from your editor or AI agent. It uses AppKit, WebKit, and GitHub's cmark-gfm parser, not an Electron runtime.
 
-## Install
+## Run with Nix
+
+On macOS 14 or later with flakes enabled:
+
+```sh
+nix run github:gen740/mdview -- report.md
+nix run github:gen740/mdview -- --mcp
+```
+
+The first source build can download the Swift toolchain and macOS SDK. They are not needed by the running app.
+
+For a Codex MCP entry that runs through Nix:
+
+```sh
+codex mcp add mdview -- nix run github:gen740/mdview -- --mcp
+```
+
+## Install from source
 
 macOS 13+ and Swift 5.9+ (Xcode Command Line Tools):
 

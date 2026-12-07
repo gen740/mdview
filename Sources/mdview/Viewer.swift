@@ -44,9 +44,6 @@ final class Document: NSWindowController, NSWindowDelegate, WKNavigationDelegate
         window.titlebarAppearsTransparent = true
         window.titlebarSeparatorStyle = .none
         window.isMovableByWindowBackground = true
-        for button in [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton] {
-            window.standardWindowButton(button)?.isHidden = true
-        }
         window.isRestorable = false
         window.isReleasedWhenClosed = false
         window.center()

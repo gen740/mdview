@@ -30,13 +30,16 @@ enum Markdown {
         <!doctype html><html><head><meta charset="utf-8">
         <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
         <style>
-        :root{color-scheme:light dark;--bg:#fff;--fg:#1f2328;--muted:#59636e;--line:#d1d9e0;--sub:#f6f8fa;--link:#0969da;--mark:#fff8c5;--edge:#bf8700}
-        @media(prefers-color-scheme:dark){:root{--bg:#0d1117;--fg:#f0f6fc;--muted:#9198a1;--line:#3d444d;--sub:#151b23;--link:#4493f8;--mark:#3b2e0f;--edge:#d29922}}
+        :root{color-scheme:light dark;--bg:#fff;--fg:#1f2328;--muted:#59636e;--line:#d1d9e0;--sub:#f6f8fa;--link:#0969da;--mark:#fff8c5;--edge:#bf8700;--check:#1a7f37}
+        @media(prefers-color-scheme:dark){:root{--bg:#0d1117;--fg:#f0f6fc;--muted:#9198a1;--line:#3d444d;--sub:#151b23;--link:#4493f8;--mark:#3b2e0f;--edge:#d29922;--check:#238636}}
         body{background:var(--bg);color:var(--fg);margin:0;font:16px/1.55 -apple-system,BlinkMacSystemFont,sans-serif}
         main{max-width:960px;margin:auto;padding:34px 44px;overflow-wrap:anywhere}
         h1,h2{border-bottom:1px solid var(--line);padding-bottom:.25em}h1{font-size:2em}h2{font-size:1.5em}
         h1,h2,h3,h4,h5,h6{margin:24px 0 16px;line-height:1.25}
         p,ul,ol,pre,blockquote,table{margin:0 0 16px}li+li{margin-top:.2em}
+        li:has(>input[type="checkbox"]),li:has(>p:first-child>input[type="checkbox"]){list-style:none}
+        main input[type="checkbox"]{appearance:none;display:inline-block;box-sizing:border-box;inline-size:15px;block-size:15px;opacity:1;border:1px solid var(--muted);border-radius:4px;background-color:var(--bg);margin:0 .46em 0 -1.4em;vertical-align:-2px}
+        main input[type="checkbox"]:checked{border-color:var(--check);background:var(--check) center/12px 12px no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3.5 8.2 6.5 11.2 12.5 5.2' fill='none' stroke='white' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")}
         a{color:var(--link)}blockquote{border-left:4px solid var(--line);padding:0 1em;color:var(--muted)}
         code,pre{font:0.88em/1.5 ui-monospace,SFMono-Regular,monospace}
         code,pre{background:var(--sub);border-radius:6px}code{padding:.18em .35em}
