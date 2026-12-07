@@ -28,9 +28,9 @@ codex mcp add mdview -- "$HOME/.local/bin/mdview" --mcp
 | `list_documents` | none | List open windows with their IDs, paths, and line counts. |
 | `open_document` | `path` | Open or focus an absolute local Markdown path. Returns its ID. |
 | `close_document` | `document` | Close by ID. Does not modify the file. |
-| `highlight_line` | `document`, `line` | Show the exact source line and scroll to its rendered block. Lines are 1-based. |
+| `highlight_line` | `document`, `line` | Highlight the rendered block containing the source line, or the nearest block for blank lines. Lines are 1-based. |
 | `list_comment` | `document` | Read comments entered in the viewer, with source line and `stale` if that line changed. |
 
-Click a rendered block to select its source line or enter a line number, then choose **Add comment…**. Close the window to discard its comments and highlight. Nothing is written to the Markdown file. There are no app preferences, document history, or saved annotations. The local MCP bridge uses a private temporary Unix socket and serves no HTTP. Configure it only in clients you trust to open local Markdown and read the comments you add.
+Select text and choose **Add comment** beside the selection. The comment stays in a bubble beside that text while the window is open. There is no viewer toolbar or Markdown editor. Close the window to discard its comments and highlight. Nothing is written to the Markdown file. There are no app preferences, document history, or saved annotations. The local MCP bridge uses a private temporary Unix socket and serves no HTTP. Configure it only in clients you trust to open local Markdown and read the comments you add.
 
 Supports CommonMark, tables, task lists, strikethrough, and autolinks with light and dark GitHub-style themes. Raw HTML and automatic fetching of linked images are disabled. GitHub-specific services such as issue expansion, math and Mermaid rendering are outside this initial version.

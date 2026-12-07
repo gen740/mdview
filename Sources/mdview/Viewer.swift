@@ -4,6 +4,11 @@ import WebKit
 struct Note {
     let line: Int
     let text: String
+    let endLine: Int
+    let quote: String
+    let occurrence: Int
+    let startPosition: String
+    let endPosition: String
     let anchor: String
 }
 
@@ -19,71 +24,47 @@ final class Document: NSWindowController, NSWindowDelegate, WKNavigationDelegate
     private var restoredScroll: Double = 0
     private var highlighted: Int?
     private var navigation: WKNavigation?
-    private var status = NSTextField(labelWithString: "")
-    private let sourceLine = NSTextField(labelWithString: "")
-    private let input = NSTextField(string: "1")
-    private let noteButton = NSButton(title: "Comments (0)", target: nil, action: nil)
-    private let web: WKWebView
+    let web: WKWebView
 
     init(url: URL) throws {
         self.url = url
         let config = WKWebViewConfiguration()
         config.websiteDataStore = .nonPersistent()
         let bridge = LineBridge()
-        config.userContentController.add(bridge, name: "pickLine")
+        config.userContentController.add(bridge, name: "addComment")
         config.userContentController.add(bridge, name: "scrollPosition")
         web = WKWebView(frame: .zero, configuration: config)
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 890, height: 680),
-                              styleMask: [.titled, .closable, .miniaturizable, .resizable],
+                              styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
                               backing: .buffered, defer: false)
         super.init(window: window)
         window.delegate = self
         window.title = url.lastPathComponent
+        window.titleVisibility = .hidden
+        window.titlebarAppearsTransparent = true
+        window.titlebarSeparatorStyle = .none
+        window.isMovableByWindowBackground = true
+        for button in [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton] {
+            window.standardWindowButton(button)?.isHidden = true
+        }
         window.isRestorable = false
         window.isReleasedWhenClosed = false
         window.center()
         web.navigationDelegate = self
         bridge.receive = { [weak self] message in
             guard let self else { return }
-            if message.name == "pickLine", let line = message.body as? Int {
-                self.input.stringValue = String(line)
+            if message.name == "addComment", let payload = message.body as? Object {
+                self.addComment(payload)
             } else if message.name == "scrollPosition", let y = message.body as? Double, y.isFinite {
                 self.restoredScroll = max(0, y)
             }
         }
-
-        let jump = NSButton(title: "Go", target: self, action: #selector(go))
-        let add = NSButton(title: "Add comment…", target: self, action: #selector(addComment))
-        noteButton.target = self
-        noteButton.action = #selector(showComments)
-        input.alignment = .right
-        input.widthAnchor.constraint(equalToConstant: 62).isActive = true
-        input.target = self
-        input.action = #selector(go)
-        status.textColor = .secondaryLabelColor
-        status.lineBreakMode = .byTruncatingTail
-        status.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        let bar = NSStackView(views: [NSTextField(labelWithString: "Source line"), input, jump, add, noteButton, status])
-        bar.edgeInsets = NSEdgeInsets(top: 8, left: 12, bottom: 8, right: 12)
-        bar.spacing = 8
-        bar.alignment = .centerY
-        sourceLine.font = .monospacedSystemFont(ofSize: 12, weight: .regular)
-        sourceLine.drawsBackground = true
-        sourceLine.backgroundColor = .selectedTextBackgroundColor
-        sourceLine.isSelectable = true
-        sourceLine.lineBreakMode = .byTruncatingTail
-        sourceLine.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        sourceLine.isHidden = true
-        let root = NSStackView(views: [bar, sourceLine, web])
-        root.orientation = .vertical
-        root.alignment = .width
-        root.spacing = 0
-        window.contentView = root
+        window.contentView = web
         try refresh()
         timer = Timer.scheduledTimer(withTimeInterval: 0.4, repeats: true) { [weak self] _ in
             guard let self else { return }
-            do { try self.refresh() }
-            catch { self.status.stringValue = "Waiting for the file to be readable" }
+            // Keep the last valid rendering while an editor replaces the file.
+            try? self.refresh()
         }
     }
 
@@ -102,108 +83,61 @@ final class Document: NSWindowController, NSWindowDelegate, WKNavigationDelegate
         if fileKey == key { return }
         let newSource = try String(contentsOf: url, encoding: .utf8)
         fileKey = key
-        guard source != newSource else {
-            updateStatus()
-            return
-        }
+        guard source != newSource else { return }
         source = newSource
         let normalized = newSource.replacingOccurrences(of: "\r\n", with: "\n")
             .replacingOccurrences(of: "\r", with: "\n")
         lines = normalized.components(separatedBy: "\n")
         if let highlighted, highlighted > lines.count { self.highlighted = nil }
-        updateStatus()
         navigation = web.loadHTMLString(Markdown.page(Markdown.render(normalized)), baseURL: nil)
-    }
-
-    private func updateStatus() {
-        sourceLine.isHidden = highlighted == nil
-        if let highlighted {
-            let text = lines[highlighted - 1]
-            sourceLine.stringValue = "  \(highlighted)  \(text.isEmpty ? "(blank line)" : text)"
-        }
-        status.stringValue = highlighted.map { "Line \($0) of \(lines.count)" } ?? "\(lines.count) source lines"
     }
 
     func highlight(_ line: Int) throws {
         guard (1...lines.count).contains(line) else { throw ViewError("Line must be between 1 and \(lines.count).") }
         highlighted = line
-        input.stringValue = String(line)
-        updateStatus()
-        if navigation == nil {
-            web.evaluateJavaScript("showLine(\(line), true)")
-        }
+        if navigation == nil { web.evaluateJavaScript("showLine(\(line), true)") }
     }
 
     func data() -> Object { ["id": id, "path": url.path, "title": url.lastPathComponent, "line_count": lines.count] }
 
-    func commentData() -> [Object] {
+    func commentData(forRendering: Bool = false) -> [Object] {
         notes.map { note in
             let stale = note.line > lines.count || lines[note.line - 1] != note.anchor
-            return ["line": note.line, "text": note.text, "stale": stale]
+            var info: Object = ["line": note.line, "end_line": note.endLine,
+                                "text": note.text, "selection": note.quote, "stale": stale]
+            if forRendering {
+                info["occurrence"] = note.occurrence
+                info["start_position"] = note.startPosition
+                info["end_position"] = note.endPosition
+            }
+            return info
         }
     }
 
-    private func lineNumber() throws -> Int {
-        guard let line = Int(input.stringValue), line > 0, line <= lines.count
-        else { throw ViewError("Enter a source line from 1 to \(lines.count).") }
-        return line
+    private func addComment(_ payload: Object) {
+        guard let line = MCP.positiveInteger(payload["line"]), line <= lines.count,
+              let endLine = MCP.positiveInteger(payload["endLine"]), endLine >= line, endLine <= lines.count,
+              let occurrence = payload["occurrence"] as? Int, occurrence >= 0,
+              let text = (payload["text"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines),
+              let quote = payload["quote"] as? String, !text.isEmpty, !quote.isEmpty,
+              let start = payload["startPosition"] as? String,
+              let end = payload["endPosition"] as? String
+        else { return }
+        notes.append(Note(line: line, text: text, endLine: endLine, quote: quote,
+                          occurrence: occurrence, startPosition: start, endPosition: end,
+                          anchor: lines[line - 1]))
+        renderComments()
     }
 
-    @objc private func go() {
-        do { try highlight(lineNumber()) }
-        catch { status.stringValue = error.localizedDescription }
-    }
-
-    @objc private func addComment() {
-        do {
-            let line = try lineNumber()
-            guard let window else { return }
-            let editor = NSTextField(frame: NSRect(x: 0, y: 0, width: 360, height: 25))
-            editor.placeholderString = "Comment for the AI"
-            let sheet = NSAlert()
-            sheet.messageText = "Comment on line \(line)"
-            sheet.accessoryView = editor
-            sheet.addButton(withTitle: "Add")
-            sheet.addButton(withTitle: "Cancel")
-            sheet.window.initialFirstResponder = editor
-            let anchor = lines[line - 1]
-            sheet.beginSheetModal(for: window) { [weak self] response in
-                guard let self, response == NSApplication.ModalResponse(rawValue: 1000) else { return }
-                let text = editor.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
-                guard !text.isEmpty else { return }
-                self.notes.append(Note(line: line, text: text, anchor: anchor))
-                self.noteButton.title = "Comments (\(self.notes.count))"
-            }
-        } catch { status.stringValue = error.localizedDescription }
-    }
-
-    @objc private func showComments() {
-        guard let window else { return }
-        let sheet = NSAlert()
-        sheet.messageText = "Comments"
-        let scroll = NSScrollView(frame: NSRect(x: 0, y: 0, width: 425, height: 180))
-        scroll.hasVerticalScroller = true
-        let view = NSTextView(frame: scroll.bounds)
-        view.isEditable = false
-        view.isVerticallyResizable = true
-        view.autoresizingMask = [.width]
-        view.textContainer?.widthTracksTextView = true
-        view.textContainerInset = NSSize(width: 6, height: 6)
-        view.font = NSFont.systemFont(ofSize: 13)
-        view.string = commentData().map {
-            let stale = $0["stale"] as? Bool == true ? " (source changed)" : ""
-            return "Line \($0["line"] ?? 0)\(stale): \($0["text"] ?? "")"
-        }.joined(separator: "\n\n")
-        if view.string.isEmpty { view.string = "No comments on this document." }
-        scroll.documentView = view
-        sheet.accessoryView = scroll
-        sheet.addButton(withTitle: "Done")
-        sheet.beginSheetModal(for: window)
+    private func renderComments() {
+        web.callAsyncJavaScript("showComments(notes)", arguments: ["notes": commentData(forRendering: true)],
+                                in: nil, in: .page, completionHandler: nil)
     }
 
     func webView(_ webView: WKWebView, didFinish nav: WKNavigation!) {
         guard nav === navigation else { return }
         navigation = nil
+        renderComments()
         if let highlighted {
             webView.evaluateJavaScript("showLine(\(highlighted), true)")
         } else {

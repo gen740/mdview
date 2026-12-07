@@ -1,3 +1,4 @@
+import AppKit
 import XCTest
 @testable import mdview
 
@@ -27,5 +28,49 @@ final class MDViewTests: XCTestCase {
             return ["documents": []]
         }
         XCTAssertNotNil((reply?["result"] as? Object)?["structuredContent"])
+    }
+}
+
+extension MDViewTests {
+    @MainActor
+    func testSelectionCreatesACommentBubble() async throws {
+        _ = NSApplication.shared
+        let url = FileManager.default.temporaryDirectory
+            .appendingPathComponent("mdview-test-\(UUID().uuidString).md")
+        try "# Heading\n\nSelect **this text** here.\n".write(to: url, atomically: true, encoding: .utf8)
+        defer { try? FileManager.default.removeItem(at: url) }
+        let doc = try Document(url: url)
+        defer { doc.close() }
+        let web = doc.web
+        for _ in 0..<60 {
+            if (try? await web.evaluateJavaScript("typeof selectionAnchor")) as? String == "function" { break }
+            try await Task.sleep(nanoseconds: 50_000_000)
+        }
+        _ = try await web.evaluateJavaScript("""
+          (() => {
+            const range = document.createRange();
+            range.selectNodeContents(document.querySelector('strong'));
+            getSelection().removeAllRanges();
+            getSelection().addRange(range);
+            document.dispatchEvent(new Event('selectionchange'));
+            document.querySelector('#suggest').click();
+            document.querySelector('textarea').value = 'Please check this';
+            document.querySelector('#composer').requestSubmit();
+            return true;
+          })()
+          """)
+        for _ in 0..<60 {
+            if !doc.notes.isEmpty { break }
+            try await Task.sleep(nanoseconds: 50_000_000)
+        }
+        XCTAssertEqual(doc.commentData().first?["selection"] as? String, "this text")
+        XCTAssertEqual(doc.commentData().first?["line"] as? Int, 3)
+        let bubble = try await web.evaluateJavaScript("document.querySelector('.comment')?.textContent || ''")
+        XCTAssertEqual(bubble as? String, "Please check this")
+        try doc.highlight(3)
+        let tag = try await web.evaluateJavaScript("document.querySelector('.mdview-highlight')?.tagName || ''")
+        XCTAssertEqual(tag as? String, "P")
+        doc.close()
+        XCTAssertTrue(doc.notes.isEmpty)
     }
 }
